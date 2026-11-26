@@ -33,6 +33,14 @@ def test_a_training_config_keeps_its_fields_and_defaults_to_no_sampler() -> None
 @pytest.mark.parametrize(
     "overrides, says",
     [
+        ({"model": None}, "exactly one of model or init_checkpoint_id"),
+        (
+            {"init_checkpoint_id": "21f42847-f507-4390-8905-8e1a7df8ade8"},
+            "exactly one of model or init_checkpoint_id",
+        ),
+        ({"model": None, "init_checkpoint_id": ""}, "must be a checkpoint UUID"),
+        ({"model": None, "init_checkpoint_id": "checkpoint"}, "must be a checkpoint UUID"),
+        ({"model": None, "init_checkpoint_id": 9}, "must be a checkpoint UUID"),
         ({"model": ""}, "must name a model"),
         ({"model": " Qwen/Qwen3.5-9B"}, "must name a model"),
         ({"model": 9}, "must name a model"),
@@ -48,6 +56,18 @@ def test_a_training_config_keeps_its_fields_and_defaults_to_no_sampler() -> None
 def test_a_training_config_refuses(overrides, says) -> None:
     with pytest.raises(InvalidArgument, match=re.escape(says)):
         config(**overrides)
+
+
+def test_a_checkpoint_training_config_canonicalizes_its_id() -> None:
+    resume = TrainingConfig(
+        init_checkpoint_id="21F42847F507439089058E1A7DF8ADE8",
+        kind=Full(),
+        tokens_per_step=8192,
+        max_seq_len=4096,
+    )
+
+    assert resume.model is None
+    assert resume.init_checkpoint_id == "21f42847-f507-4390-8905-8e1a7df8ade8"
 
 
 @pytest.mark.parametrize(

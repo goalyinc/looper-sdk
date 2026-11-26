@@ -25,7 +25,7 @@ class Version(_message.Message):
     def __init__(self, run_id: _Optional[str] = ..., epoch: _Optional[int] = ..., step: _Optional[int] = ...) -> None: ...
 
 class TrainingConfig(_message.Message):
-    __slots__ = ("model", "lora", "full", "tokens_per_step", "max_seq_len", "sampled_tokens_per_step", "optimizer")
+    __slots__ = ("model", "lora", "full", "tokens_per_step", "max_seq_len", "sampled_tokens_per_step", "optimizer", "init_checkpoint_id")
     class Lora(_message.Message):
         __slots__ = ("rank", "train_attn", "train_mlp", "train_unembed")
         RANK_FIELD_NUMBER: _ClassVar[int]
@@ -47,6 +47,7 @@ class TrainingConfig(_message.Message):
     MAX_SEQ_LEN_FIELD_NUMBER: _ClassVar[int]
     SAMPLED_TOKENS_PER_STEP_FIELD_NUMBER: _ClassVar[int]
     OPTIMIZER_FIELD_NUMBER: _ClassVar[int]
+    INIT_CHECKPOINT_ID_FIELD_NUMBER: _ClassVar[int]
     model: str
     lora: TrainingConfig.Lora
     full: TrainingConfig.Full
@@ -54,7 +55,8 @@ class TrainingConfig(_message.Message):
     max_seq_len: int
     sampled_tokens_per_step: int
     optimizer: Optimizer
-    def __init__(self, model: _Optional[str] = ..., lora: _Optional[_Union[TrainingConfig.Lora, _Mapping]] = ..., full: _Optional[_Union[TrainingConfig.Full, _Mapping]] = ..., tokens_per_step: _Optional[int] = ..., max_seq_len: _Optional[int] = ..., sampled_tokens_per_step: _Optional[int] = ..., optimizer: _Optional[_Union[Optimizer, _Mapping]] = ...) -> None: ...
+    init_checkpoint_id: str
+    def __init__(self, model: _Optional[str] = ..., lora: _Optional[_Union[TrainingConfig.Lora, _Mapping]] = ..., full: _Optional[_Union[TrainingConfig.Full, _Mapping]] = ..., tokens_per_step: _Optional[int] = ..., max_seq_len: _Optional[int] = ..., sampled_tokens_per_step: _Optional[int] = ..., optimizer: _Optional[_Union[Optimizer, _Mapping]] = ..., init_checkpoint_id: _Optional[str] = ...) -> None: ...
 
 class Optimizer(_message.Message):
     __slots__ = ("adamw", "muon")

@@ -337,11 +337,10 @@ default; how a submit whose answer was lost is found.
 async def wait_until_ready(*, timeout_s: float | None = None) -> None
 ```
 
-Wait until the run is active and takes work. `RunStateLost`,
-`Cancelled` or `RunSuspended` if it failed, was deleted or is
-suspended instead. Waiting starts and resumes nothing. While its
-organization's GPU limit holds it back, it logs a warning each time
-that reason appears.
+Wait for an active run. A failed run raises its recorded error or
+`RunStateLost`. A deleted or suspended run raises `Cancelled` or
+`RunSuspended`. Log a warning when the organization's GPU limit
+starts holding the run back.
 
 ### TrainingClient.status
 

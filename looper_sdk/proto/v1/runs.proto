@@ -11,6 +11,7 @@ syntax = "proto3";
 package looper.v1;
 
 import "google/protobuf/timestamp.proto";
+import "looper_sdk/proto/v1/errors.proto";
 import "looper_sdk/proto/v1/losses.proto";
 import "looper_sdk/proto/v1/operations.proto";
 import "looper_sdk/proto/v1/values.proto";
@@ -30,6 +31,7 @@ message Run {
 
   string id = 1;
   string project = 2;
+  // The effective configuration with its resolved catalog model.
   TrainingConfig config = 3;
   State state = 4;
   uint64 epoch = 5;
@@ -44,6 +46,8 @@ message Run {
   google.protobuf.Timestamp created_at = 10;
   // Why it waits for a trainer; unspecified when it does not.
   WaitingReason waiting_reason = 11;
+  // The recorded reason for failure, if available.
+  Error failure = 12;
 }
 
 // Creates a run, with the caller's session as its writer.

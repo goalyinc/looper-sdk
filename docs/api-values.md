@@ -12,23 +12,25 @@ GPUs from the three sizing fields, which are fixed for its life.
 ```python
 TrainingConfig(
     *,
-    model: str,
+    model: str | None = None,
     kind: Lora | Full,
     tokens_per_step: int,
     max_seq_len: int,
     sampled_tokens_per_step: int = 0,
     optimizer: Optimizer | None = None,
+    init_checkpoint_id: str | None = None,
 )
 ```
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `model` | `str` | required | A model of the catalog, by its Hugging Face name. |
+| `model` | `str \| None` | `None` | A catalog model by its Hugging Face name. Give exactly one of this and `init_checkpoint_id`. |
 | `kind` | `Lora \| Full` | required | LoRA factors over the frozen base, or every parameter. |
 | `tokens_per_step` | `int` | required | The tokens one optimizer step trains, over its forward_backward calls. A larger batch still runs, through gradient accumulation; this sets only the step time. |
 | `max_seq_len` | `int` | required | The longest sequence the run trains or samples. |
 | `sampled_tokens_per_step` | `int` | `0` | Unused, and 0 by default: a run's sampler is sized when `TrainingClient.create_sampling_client` creates it. |
-| `optimizer` | `Optimizer \| None` | `None` | What every `optim_step` steps, with its clipping. None trains with the model's default AdamW for the run's kind, at a constant rate. |
+| `optimizer` | `Optimizer \| None` | `None` | The optimizer and clipping for `optim_step`. None uses the model default or inherits the checkpoint's settings. Resuming requires the source optimizer type. |
+| `init_checkpoint_id` | `str \| None` | `None` | A published state checkpoint's UUID in the session's project. Match its training kind, maximum sequence length and GPU layout. |
 
 ## Lora
 

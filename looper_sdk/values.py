@@ -14,6 +14,7 @@ import math
 import operator
 import types
 from collections.abc import Mapping, Sequence
+from uuid import UUID
 
 from looper_sdk._checks import _count, _finite, _flag
 from looper_sdk.errors import InvalidArgument
@@ -109,7 +110,8 @@ class TrainingConfig:
     GPUs from the three sizing fields, which are fixed for its life.
 
     Attributes:
-        model: A model of the catalog, by its Hugging Face name.
+        model: A catalog model by its Hugging Face name. Give exactly one of
+            this and ``init_checkpoint_id``.
         kind: LoRA factors over the frozen base, or every parameter.
         tokens_per_step: The tokens one optimizer step trains, over its
             forward_backward calls. A larger batch still runs, through
@@ -118,20 +120,40 @@ class TrainingConfig:
         sampled_tokens_per_step: Unused, and 0 by default: a run's sampler
             is sized when ``TrainingClient.create_sampling_client`` creates
             it.
-        optimizer: What every ``optim_step`` steps, with its clipping. None
-            trains with the model's default AdamW for the run's kind, at a
-            constant rate.
+        optimizer: The optimizer and clipping for ``optim_step``. None uses
+            the model default or inherits the checkpoint's settings. Resuming
+            requires the source optimizer type.
+        init_checkpoint_id: A published state checkpoint's UUID in the session's
+            project. Match its training kind, maximum sequence length and GPU layout.
     """
 
-    model: str
+    model: str | None = None
     kind: Lora | Full
     tokens_per_step: int
     max_seq_len: int
     sampled_tokens_per_step: int = 0
     optimizer: Optimizer | None = None
+    init_checkpoint_id: str | None = None
 
     def __post_init__(self) -> None:
-        ModelSpec(model=self.model, kind=self.kind)
+        checkpoint_id = self.init_checkpoint_id
+        if (self.model is None) == (checkpoint_id is None):
+            raise InvalidArgument("TrainingConfig needs exactly one of model or init_checkpoint_id")
+        if self.model is not None:
+            ModelSpec(model=self.model, kind=self.kind)
+        else:
+            if not isinstance(self.kind, Lora | Full):
+                raise InvalidArgument(
+                    f"TrainingConfig.kind must be Lora() or Full(), not {self.kind!r}"
+                )
+            if not isinstance(checkpoint_id, str):
+                raise InvalidArgument("TrainingConfig.init_checkpoint_id must be a checkpoint UUID")
+            try:
+                object.__setattr__(self, "init_checkpoint_id", str(UUID(checkpoint_id)))
+            except ValueError:
+                raise InvalidArgument(
+                    "TrainingConfig.init_checkpoint_id must be a checkpoint UUID"
+                ) from None
         tokens = _count("TrainingConfig.tokens_per_step", self.tokens_per_step, minimum=1)
         longest = _count("TrainingConfig.max_seq_len", self.max_seq_len, minimum=1)
         if longest > tokens:

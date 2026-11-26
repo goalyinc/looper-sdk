@@ -126,6 +126,7 @@ def training_config_to_proto(config: TrainingConfig) -> values_pb2.TrainingConfi
         tokens_per_step=config.tokens_per_step,
         max_seq_len=config.max_seq_len,
         sampled_tokens_per_step=config.sampled_tokens_per_step,
+        init_checkpoint_id=config.init_checkpoint_id,
     )
     _kind_to_proto(config.kind, message)
     if config.optimizer is not None:
@@ -135,13 +136,16 @@ def training_config_to_proto(config: TrainingConfig) -> values_pb2.TrainingConfi
 
 def training_config_from_proto(message: values_pb2.TrainingConfig) -> TrainingConfig:
     return TrainingConfig(
-        model=message.model,
+        model=message.model or None,
         kind=_kind_from_proto(message),
         tokens_per_step=message.tokens_per_step,
         max_seq_len=message.max_seq_len,
         sampled_tokens_per_step=message.sampled_tokens_per_step,
         optimizer=(
             optimizer_from_proto(message.optimizer) if message.HasField("optimizer") else None
+        ),
+        init_checkpoint_id=(
+            message.init_checkpoint_id if message.HasField("init_checkpoint_id") else None
         ),
     )
 

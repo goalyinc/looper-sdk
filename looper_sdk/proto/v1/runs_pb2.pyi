@@ -1,6 +1,7 @@
 import datetime
 
 from google.protobuf import timestamp_pb2 as _timestamp_pb2
+from looper_sdk.proto.v1 import errors_pb2 as _errors_pb2
 from looper_sdk.proto.v1 import losses_pb2 as _losses_pb2
 from looper_sdk.proto.v1 import operations_pb2 as _operations_pb2
 from looper_sdk.proto.v1 import values_pb2 as _values_pb2
@@ -14,7 +15,7 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 DESCRIPTOR: _descriptor.FileDescriptor
 
 class Run(_message.Message):
-    __slots__ = ("id", "project", "config", "state", "epoch", "writer_session_id", "writer_generation", "step", "durable_step", "created_at", "waiting_reason")
+    __slots__ = ("id", "project", "config", "state", "epoch", "writer_session_id", "writer_generation", "step", "durable_step", "created_at", "waiting_reason", "failure")
     class State(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
         __slots__ = ()
         STATE_UNSPECIFIED: _ClassVar[Run.State]
@@ -46,6 +47,7 @@ class Run(_message.Message):
     DURABLE_STEP_FIELD_NUMBER: _ClassVar[int]
     CREATED_AT_FIELD_NUMBER: _ClassVar[int]
     WAITING_REASON_FIELD_NUMBER: _ClassVar[int]
+    FAILURE_FIELD_NUMBER: _ClassVar[int]
     id: str
     project: str
     config: _values_pb2.TrainingConfig
@@ -57,7 +59,8 @@ class Run(_message.Message):
     durable_step: int
     created_at: _timestamp_pb2.Timestamp
     waiting_reason: _values_pb2.WaitingReason
-    def __init__(self, id: _Optional[str] = ..., project: _Optional[str] = ..., config: _Optional[_Union[_values_pb2.TrainingConfig, _Mapping]] = ..., state: _Optional[_Union[Run.State, str]] = ..., epoch: _Optional[int] = ..., writer_session_id: _Optional[str] = ..., writer_generation: _Optional[int] = ..., step: _Optional[int] = ..., durable_step: _Optional[int] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., waiting_reason: _Optional[_Union[_values_pb2.WaitingReason, str]] = ...) -> None: ...
+    failure: _errors_pb2.Error
+    def __init__(self, id: _Optional[str] = ..., project: _Optional[str] = ..., config: _Optional[_Union[_values_pb2.TrainingConfig, _Mapping]] = ..., state: _Optional[_Union[Run.State, str]] = ..., epoch: _Optional[int] = ..., writer_session_id: _Optional[str] = ..., writer_generation: _Optional[int] = ..., step: _Optional[int] = ..., durable_step: _Optional[int] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., waiting_reason: _Optional[_Union[_values_pb2.WaitingReason, str]] = ..., failure: _Optional[_Union[_errors_pb2.Error, _Mapping]] = ...) -> None: ...
 
 class CreateRunRequest(_message.Message):
     __slots__ = ("session_id", "key", "config")

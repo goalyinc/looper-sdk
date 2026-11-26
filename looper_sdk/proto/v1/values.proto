@@ -40,6 +40,7 @@ message TrainingConfig {
   message Full {}
 
   // A model of the catalog, by its Hugging Face name: "Qwen/Qwen3.5-9B".
+  // Set exactly one of model and init_checkpoint_id when creating a run.
   string model = 1;
   oneof kind {
     Lora lora = 2;
@@ -52,8 +53,11 @@ message TrainingConfig {
   // The tokens one step samples; 0 gives the run no sampler.
   uint64 sampled_tokens_per_step = 6;
   // What every optim_step steps; unset trains with the
-  // profile's.
+  // profile's optimizer for a catalog start or inherits the source optimizer
+  // when resuming from a state checkpoint.
   Optimizer optimizer = 7;
+  // The UUID of a published state checkpoint to resume.
+  optional string init_checkpoint_id = 8;
 }
 
 // A run's optimizer, chosen once at create_run: one arm per kind, which the

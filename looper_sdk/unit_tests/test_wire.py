@@ -47,6 +47,29 @@ def through_both_encodings(message):
     return as_json
 
 
+def test_checkpoint_training_config_round_trips_without_a_model():
+    config = TrainingConfig(
+        init_checkpoint_id="21f42847-f507-4390-8905-8e1a7df8ade8",
+        kind=Full(),
+        tokens_per_step=8_192,
+        max_seq_len=4_096,
+    )
+
+    message = through_both_encodings(wire.training_config_to_proto(config))
+    assert "model" not in json_format.MessageToDict(message)
+    assert message.init_checkpoint_id == "21f42847-f507-4390-8905-8e1a7df8ade8"
+    assert wire.training_config_from_proto(message) == config
+
+
+def test_training_config_decoder_refuses_an_explicitly_empty_checkpoint_id():
+    message = values_pb2.TrainingConfig(
+        init_checkpoint_id="", full={}, tokens_per_step=8_192, max_seq_len=4_096
+    )
+
+    with pytest.raises(InvalidArgument, match="must be a checkpoint UUID"):
+        wire.training_config_from_proto(message)
+
+
 VALUES = [
     (Version(run_id="run-1", epoch=2, step=30), wire.version_to_proto, wire.version_from_proto),
     (

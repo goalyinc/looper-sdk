@@ -340,36 +340,42 @@ class TrainingClient:
 
     @session_operation
     async def wait_until_ready(self, *, timeout_s: float | None = None) -> None:
-        """Wait until the run is active and takes work. ``RunStateLost``,
-        ``Cancelled`` or ``RunSuspended`` if it failed, was deleted or is
-        suspended instead. Waiting starts and resumes nothing. While its
-        organization's GPU limit holds it back, it logs a warning each time
-        that reason appears."""
+        """Wait for an active run. A failed run raises its recorded error or
+        ``RunStateLost``. A deleted or suspended run raises ``Cancelled`` or
+        ``RunSuspended``. Log a warning when the organization's GPU limit
+        starts holding the run back."""
         if timeout_s is not None and (not math.isfinite(timeout_s) or timeout_s < 0):
             raise ValueError("timeout_s must be finite and nonnegative, or None")
         async with asyncio.timeout(timeout_s):
             waiting = None
             while True:
-                status = await self.status()
-                if status.waiting_reason is not None and status.waiting_reason != waiting:
+                run = await self._get_run()
+                state = RunState(runs_pb2.Run.State.Name(run.state).lower())
+                waiting_reason = wire.waiting_reason_from_proto(run.waiting_reason)
+                if waiting_reason is not None and waiting_reason != waiting:
                     log.warning(
                         "Run %s is waiting: its organization is at its GPU limit", self.run_id
                     )
-                waiting = status.waiting_reason
-                if status.state is RunState.ACTIVE:
-                    self._adopt_epoch(status.epoch)
+                waiting = waiting_reason
+                if state is RunState.ACTIVE:
+                    self._adopt_epoch(run.epoch)
                     return
-                if error := _READINESS_FAILURES.get(status.state):
-                    raise error(f"Run {self.run_id} is {status.state.value}")
+                if state is RunState.FAILED and run.HasField("failure"):
+                    raise wire.error_from_proto(run.failure)
+                if error := _READINESS_FAILURES.get(state):
+                    raise error(f"Run {self.run_id} is {state.value}")
                 await asyncio.sleep(READINESS_POLL_S)
+
+    async def _get_run(self) -> runs_pb2.Run:
+        answer = await self._session.transport.call(
+            "GET", f"/v1/runs/{self.run_id}", None, runs_pb2.GetRunResponse
+        )
+        return answer.run
 
     @session_operation
     async def status(self) -> RunStatus:
         """The run as the service holds it now: its state, epoch and steps."""
-        answer = await self._session.transport.call(
-            "GET", f"/v1/runs/{self.run_id}", None, runs_pb2.GetRunResponse
-        )
-        run = answer.run
+        run = await self._get_run()
         return RunStatus(
             state=RunState(runs_pb2.Run.State.Name(run.state).lower()),
             epoch=run.epoch,

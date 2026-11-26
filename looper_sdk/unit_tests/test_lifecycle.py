@@ -11,11 +11,13 @@ from looper_sdk import (
     CreationTimeout,
     CrossEntropy,
     Full,
+    InvalidArgument,
     ServiceClient,
     SessionClosed,
     TrainingConfig,
+    Unavailable,
 )
-from looper_sdk.proto.v1 import operations_pb2, runs_pb2, sessions_pb2, values_pb2
+from looper_sdk.proto.v1 import errors_pb2, operations_pb2, runs_pb2, sessions_pb2, values_pb2
 from looper_sdk.transport import PROTOBUF
 
 
@@ -34,8 +36,9 @@ def answer(message):
 
 
 class Api:
-    def __init__(self, states=(runs_pb2.Run.ACTIVE,)):
+    def __init__(self, states=(runs_pb2.Run.ACTIVE,), *, failure=None):
         self.states = iter(states)
+        self.failure = failure
         self.calls = []
         self.created = asyncio.Event()
         self.polled = asyncio.Event()
@@ -64,6 +67,8 @@ class Api:
             run.state = next(self.states, runs_pb2.Run.STARTING)
             if run.state == runs_pb2.Run.QUEUED:
                 run.waiting_reason = self.waiting_reason
+            if self.failure is not None:
+                run.failure.CopyFrom(self.failure)
             return answer(runs_pb2.GetRunResponse(run=run))
         if path.endswith(":await"):
             self.polled.set()
@@ -216,6 +221,31 @@ def test_creation_refuses_terminal_states(state, error):
             with pytest.raises(CreationError) as raised:
                 await service.create_training_client(CONFIG)
             assert isinstance(raised.value.__cause__, getattr(looper_sdk, error))
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("code", "retryable", "error"),
+    [
+        (errors_pb2.Error.INVALID_ARGUMENT, False, InvalidArgument),
+        (errors_pb2.Error.UNAVAILABLE, True, Unavailable),
+    ],
+)
+def test_creation_preserves_a_typed_startup_failure(code, retryable, error):
+    async def run():
+        failure = errors_pb2.Error(
+            code=code, message="Checkpoint restore failed", retryable=retryable
+        )
+        async with await connect(Api((runs_pb2.Run.FAILED,), failure=failure)) as service:
+            with pytest.raises(CreationError) as raised:
+                await service.create_training_client(CONFIG, key="creation")
+            assert isinstance(raised.value.cause, error)
+            assert raised.value.__cause__ is raised.value.cause
+            assert raised.value.cause.message == "Checkpoint restore failed"
+            assert raised.value.retryable is retryable
+            assert raised.value.run_id == "r"
+            assert raised.value.key == "creation"
 
     asyncio.run(run())
 
