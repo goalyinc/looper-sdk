@@ -87,16 +87,16 @@ class RunStatus:
         step: Completed optimizer steps.
         durable_step: The newest step a restore point or a state checkpoint
             covers.
-        waiting_reason: Why a queued run has no trainer yet: "org_gpu_limit"
-            while its organization's GPUs in use leave no room for it; None
-            otherwise.
+        waiting_reason: Why a queued, recovering or resuming run has no trainer yet:
+            "org_gpu_limit" while its organization's GPUs in use leave no room
+            for it, "queue" while it waits its turn for GPUs, or None.
     """
 
     state: RunState
     epoch: int
     step: int
     durable_step: int
-    waiting_reason: Literal["org_gpu_limit"] | None = None
+    waiting_reason: Literal["org_gpu_limit", "queue"] | None = None
 
 
 class TrainingClient:
@@ -341,9 +341,10 @@ class TrainingClient:
     @session_operation
     async def wait_until_ready(self, *, timeout_s: float | None = None) -> None:
         """Wait for an active run. A failed run raises its recorded error or
-        ``RunStateLost``. A deleted or suspended run raises ``Cancelled`` or
-        ``RunSuspended``. Log a warning when the organization's GPU limit
-        starts holding the run back."""
+        ``RunStateLost``. A deleted run raises ``Cancelled``, and a suspended
+        run raises ``RunSuspended``. Waiting starts and resumes nothing.
+        Log a warning each time the organization's GPU limit or the queue
+        starts holding the run back, including when the reason changes."""
         if timeout_s is not None and (not math.isfinite(timeout_s) or timeout_s < 0):
             raise ValueError("timeout_s must be finite and nonnegative, or None")
         async with asyncio.timeout(timeout_s):
@@ -354,7 +355,9 @@ class TrainingClient:
                 waiting_reason = wire.waiting_reason_from_proto(run.waiting_reason)
                 if waiting_reason is not None and waiting_reason != waiting:
                     log.warning(
-                        "Run %s is waiting: its organization is at its GPU limit", self.run_id
+                        "Run %s is waiting: %s",
+                        self.run_id,
+                        wire.waiting_reason_text(waiting_reason),
                     )
                 waiting = waiting_reason
                 if state is RunState.ACTIVE:

@@ -338,9 +338,10 @@ async def wait_until_ready(*, timeout_s: float | None = None) -> None
 ```
 
 Wait for an active run. A failed run raises its recorded error or
-`RunStateLost`. A deleted or suspended run raises `Cancelled` or
-`RunSuspended`. Log a warning when the organization's GPU limit
-starts holding the run back.
+`RunStateLost`. A deleted run raises `Cancelled`, and a suspended
+run raises `RunSuspended`. Waiting starts and resumes nothing.
+Log a warning each time the organization's GPU limit or the queue
+starts holding the run back, including when the reason changes.
 
 ### TrainingClient.status
 
@@ -370,7 +371,7 @@ RunStatus(
     epoch: int,
     step: int,
     durable_step: int,
-    waiting_reason: Literal['org_gpu_limit'] | None = None,
+    waiting_reason: Literal['org_gpu_limit', 'queue'] | None = None,
 )
 ```
 
@@ -380,7 +381,7 @@ RunStatus(
 | `epoch` | `int` | required | The run's epoch; a rollback starts the next one. |
 | `step` | `int` | required | Completed optimizer steps. |
 | `durable_step` | `int` | required | The newest step a restore point or a state checkpoint covers. |
-| `waiting_reason` | `Literal['org_gpu_limit'] \| None` | `None` | Why a queued run has no trainer yet: "org_gpu_limit" while its organization's GPUs in use leave no room for it; None otherwise. |
+| `waiting_reason` | `Literal['org_gpu_limit', 'queue'] \| None` | `None` | Why a queued, recovering or resuming run has no trainer yet: "org_gpu_limit" while its organization's GPUs in use leave no room for it, "queue" while it waits its turn for GPUs, or None. |
 
 ## RunState
 
@@ -468,9 +469,9 @@ async def wait_until_ready(*, timeout_s: float | None = None) -> None
 
 Return once the sampler is ready: its model converted, loaded and
 serving. `SamplerFailed` if it ended instead; TimeoutError once
-`timeout_s` passed, which leaves it starting. While its organization's
-GPU limit holds it back, it logs a warning each time that reason
-appears.
+`timeout_s` passed, which leaves it starting. While it waits for its
+organization's GPU limit or for its turn for GPUs, it logs a warning
+each time the reason appears or changes.
 
 ### SamplingClient.sample
 
@@ -556,7 +557,7 @@ SamplerStatus(
     created_at: datetime,
     error: LooperError | None = None,
     usage: SamplingUsage | None = None,
-    waiting_reason: Literal['org_gpu_limit'] | None = None,
+    waiting_reason: Literal['org_gpu_limit', 'queue'] | None = None,
 )
 ```
 
@@ -570,7 +571,7 @@ SamplerStatus(
 | `created_at` | `datetime` | required | When the service accepted it. |
 | `error` | `LooperError \| None` | `None` | Why it failed, once it has; None otherwise. |
 | `usage` | `SamplingUsage \| None` | `None` | Its succeeded requests' usage, summed when the status was read; None when one of them was recorded before Looper counted tokens. |
-| `waiting_reason` | `Literal['org_gpu_limit'] \| None` | `None` | Why a starting sampler has not started: "org_gpu_limit" while its organization's GPUs in use leave no room for it; None otherwise, and always None for a run's sampler, which waits for its run. |
+| `waiting_reason` | `Literal['org_gpu_limit', 'queue'] \| None` | `None` | Why a starting sampler has not started: "org_gpu_limit" while its organization's GPUs in use leave no room for it, "queue" while it waits its turn for GPUs, or None. A run's sampler shows None while it waits for its trainer and "queue" if it then waits for GPUs. |
 
 ## SamplerState
 

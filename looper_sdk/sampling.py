@@ -144,9 +144,10 @@ class SamplerStatus:
             read; None when one of them was recorded before Looper counted
             tokens.
         waiting_reason: Why a starting sampler has not started: "org_gpu_limit"
-            while its organization's GPUs in use leave no room for it; None
-            otherwise, and always None for a run's sampler, which waits for
-            its run.
+            while its organization's GPUs in use leave no room for it, "queue"
+            while it waits its turn for GPUs, or None. A run's sampler shows
+            None while it waits for its trainer and "queue" if it then waits
+            for GPUs.
     """
 
     id: str
@@ -157,7 +158,7 @@ class SamplerStatus:
     created_at: datetime
     error: LooperError | None = dataclasses.field(default=None, compare=False)
     usage: SamplingUsage | None = None
-    waiting_reason: Literal["org_gpu_limit"] | None = None
+    waiting_reason: Literal["org_gpu_limit", "queue"] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.state, SamplerState):

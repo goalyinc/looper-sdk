@@ -87,6 +87,7 @@ class Api:
         self.read: sampling_pb2.SampleOperation | None = None  # a GET's answer; else running
         self.keys: list[str] = []
         self.waiting_reason = values_pb2.WAITING_REASON_UNSPECIFIED
+        self.reasons: list[values_pb2.WaitingReason] = []
 
     async def __call__(self, request: httpx.Request) -> httpx.Response:
         self.calls.append(request)
@@ -109,7 +110,9 @@ class Api:
             state = self.states.pop(0) if len(self.states) > 1 else self.states[0]
             message = sampler(state)
             if state == sampling_pb2.Sampler.STARTING:
-                message.waiting_reason = self.waiting_reason
+                message.waiting_reason = (
+                    self.reasons.pop(0) if self.reasons else self.waiting_reason
+                )
             return answer(sampling_pb2.GetSamplerResponse(sampler=message))
         if path.endswith(":stop"):
             return answer(
@@ -769,3 +772,19 @@ def test_a_sampler_held_back_by_its_orgs_gpu_limit_warns_once(caplog) -> None:
     asyncio.run(run())
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert warnings == ["Sampler m is waiting: its organization is at its GPU limit"]
+
+
+def test_a_sampler_queued_after_its_orgs_limit_warns_once_for_each_reason(caplog) -> None:
+    async def run() -> None:
+        api = Api(states=(sampling_pb2.Sampler.STARTING,) * 4 + (sampling_pb2.Sampler.READY,))
+        limit, queue = values_pb2.WAITING_REASON_ORG_GPU_LIMIT, values_pb2.WAITING_REASON_QUEUE
+        api.reasons = [limit, limit, queue, queue]
+        async with await connect(api) as service:
+            await service.create_sampling_client(CONFIG)
+
+    asyncio.run(run())
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings == [
+        "Sampler m is waiting: its organization is at its GPU limit",
+        "Sampler m is waiting: it is queued for GPUs",
+    ]

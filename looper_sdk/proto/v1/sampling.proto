@@ -89,7 +89,10 @@ message Sampler {
   optional Error error = 7;  // why it failed
   // Its succeeded requests' usage, summed; absent when one predates the count.
   optional SamplingUsage usage = 8;
-  // Why it has not started; unspecified for a run's sampler, whose run says why.
+  // Why it has not started: its organization's GPU limit, or its turn for
+  // GPUs. A run's sampler shows none while it waits for its run's trainer,
+  // since its run says why; once its run is active, it shows that it waits
+  // its turn.
   WaitingReason waiting_reason = 9;
 }
 

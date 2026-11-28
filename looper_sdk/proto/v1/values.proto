@@ -24,6 +24,9 @@ enum WaitingReason {
   // Its organization's GPUs in use leave no room for it; it starts when
   // one of its organization's runs or samplers ends.
   WAITING_REASON_ORG_GPU_LIMIT = 1;
+  // It waits its turn for GPUs, behind work that asked earlier or ranks
+  // higher; it starts when GPUs free up for it.
+  WAITING_REASON_QUEUE = 2;
 }
 
 // What a run trains, and how much: Looper sizes the run's GPUs from the

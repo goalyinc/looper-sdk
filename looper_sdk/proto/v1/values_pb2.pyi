@@ -11,8 +11,10 @@ class WaitingReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     WAITING_REASON_UNSPECIFIED: _ClassVar[WaitingReason]
     WAITING_REASON_ORG_GPU_LIMIT: _ClassVar[WaitingReason]
+    WAITING_REASON_QUEUE: _ClassVar[WaitingReason]
 WAITING_REASON_UNSPECIFIED: WaitingReason
 WAITING_REASON_ORG_GPU_LIMIT: WaitingReason
+WAITING_REASON_QUEUE: WaitingReason
 
 class Version(_message.Message):
     __slots__ = ("run_id", "epoch", "step")

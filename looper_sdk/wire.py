@@ -66,15 +66,32 @@ def version_to_proto(version: Version) -> values_pb2.Version:
     return values_pb2.Version(run_id=version.run_id, epoch=version.epoch, step=version.step)
 
 
-def waiting_reason_to_proto(reason: Literal["org_gpu_limit"] | None) -> values_pb2.WaitingReason:
+def waiting_reason_to_proto(
+    reason: Literal["org_gpu_limit", "queue"] | None,
+) -> values_pb2.WaitingReason:
     if reason == "org_gpu_limit":
         return values_pb2.WAITING_REASON_ORG_GPU_LIMIT
+    if reason == "queue":
+        return values_pb2.WAITING_REASON_QUEUE
     return values_pb2.WAITING_REASON_UNSPECIFIED
 
 
-def waiting_reason_from_proto(value: int) -> Literal["org_gpu_limit"] | None:
-    # A reason a newer service names is one this SDK cannot show: none.
-    return "org_gpu_limit" if value == values_pb2.WAITING_REASON_ORG_GPU_LIMIT else None
+def waiting_reason_from_proto(value: int) -> Literal["org_gpu_limit", "queue"] | None:
+    """None for unspecified, and for a reason a newer service names."""
+    if value == values_pb2.WAITING_REASON_ORG_GPU_LIMIT:
+        return "org_gpu_limit"
+    if value == values_pb2.WAITING_REASON_QUEUE:
+        return "queue"
+    return None
+
+
+def waiting_reason_text(reason: Literal["org_gpu_limit", "queue"]) -> str:
+    """Why a run or sampler waits, in the words of the SDK's warnings."""
+    return (
+        "its organization is at its GPU limit"
+        if reason == "org_gpu_limit"
+        else "it is queued for GPUs"
+    )
 
 
 def version_from_proto(message: values_pb2.Version) -> Version:

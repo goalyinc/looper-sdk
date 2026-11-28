@@ -44,6 +44,7 @@ class Api:
         self.polled = asyncio.Event()
         self.block = False
         self.waiting_reason = values_pb2.WAITING_REASON_UNSPECIFIED
+        self.reasons: list[values_pb2.WaitingReason] = []
 
     async def __call__(self, request):
         self.calls.append(request)
@@ -65,8 +66,8 @@ class Api:
             if self.block:
                 await asyncio.Event().wait()
             run.state = next(self.states, runs_pb2.Run.STARTING)
-            if run.state == runs_pb2.Run.QUEUED:
-                run.waiting_reason = self.waiting_reason
+            if run.state in (runs_pb2.Run.QUEUED, runs_pb2.Run.RECOVERING, runs_pb2.Run.RESUMING):
+                run.waiting_reason = self.reasons.pop(0) if self.reasons else self.waiting_reason
             if self.failure is not None:
                 run.failure.CopyFrom(self.failure)
             return answer(runs_pb2.GetRunResponse(run=run))
@@ -341,3 +342,22 @@ def test_context_body_exception_survives_transport_cleanup_failure():
         assert any("OSError" in note for note in original.__notes__)
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("state", [runs_pb2.Run.QUEUED, runs_pb2.Run.RESUMING])
+def test_a_run_queued_after_its_orgs_limit_warns_once_for_each_reason(state, caplog, monkeypatch):
+    monkeypatch.setattr("looper_sdk.training.READINESS_POLL_S", 0.01)
+
+    async def run():
+        api = Api((state,) * 4 + (runs_pb2.Run.ACTIVE,))
+        limit, queue = values_pb2.WAITING_REASON_ORG_GPU_LIMIT, values_pb2.WAITING_REASON_QUEUE
+        api.reasons = [limit, limit, queue, queue]
+        async with await connect(api) as service:
+            await service.create_training_client(CONFIG)
+
+    asyncio.run(run())
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings == [
+        "Run r is waiting: its organization is at its GPU limit",
+        "Run r is waiting: it is queued for GPUs",
+    ]
