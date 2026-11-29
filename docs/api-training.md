@@ -1,8 +1,254 @@
-# Looper SDK reference: values
+# Training reference
 
-The values a program builds and the results it reads. Each is frozen and checks itself when it is made: an invalid one raises `InvalidArgument`, before anything is sent.
+A training run, the operations it runs, and the values a program trains with: the run's config, its optimizer, the data and loss of each `forward_backward`, and what each step returns.
 
-Generated from the docstrings of goaly-looper 0.1.0b6. Import every name from `looper_sdk`. The reference has three pages: [clients](api-reference.md), [values](api-values.md) and [errors](api-errors.md).
+Generated from the docstrings of goaly-looper 0.1.0b6. Import every name from `looper_sdk`. The reference has [an overview](api-reference.md) and a page per area: [session](api-session.md), [training](api-training.md), [sampling](api-sampling.md), [checkpoints](api-checkpoints.md) and [errors](api-errors.md).
+
+## TrainingClient
+
+A run's writer, made by `ServiceClient.create_training_client`.
+
+Every submit (`forward_backward`, `optim_step`, `save_state`,
+`save_weights`, `publish_weights`) returns an `Operation` once the
+service has accepted it, in the order the program submitted it; its
+`result()` waits for what it computed. Each submit carries a `key`, a
+new UUID unless the caller names one: a resend under the same key, in
+the same epoch, returns the operation already accepted instead of a
+second one, and `find_operation` finds it after a lost answer.
+`after` names operations this one runs only after; if one of them
+fails, this one fails with `DependencyFailed` without running. A
+`RunRolledBack` moves the client to the run's new epoch, whose keys
+are new.
+
+| Attribute | Description |
+|---|---|
+| `run_id` | The run's id. |
+| `epoch` | The run's epoch as this client last saw it, which its submits carry. |
+
+### TrainingClient.forward_backward
+
+```python
+async def forward_backward(
+    data: Sequence[Datum],
+    loss: Loss,
+    *,
+    key: str | None = None,
+    after: Sequence[Operation[Any]] = (),
+) -> Operation[ForwardBackwardResult]
+```
+
+Accepts a forward and backward pass over the data, whose gradients
+accumulate until the next `optim_step`.
+
+### TrainingClient.optim_step
+
+```python
+async def optim_step(
+    *,
+    learning_rate: float | None = None,
+    key: str | None = None,
+    after: Sequence[Operation[Any]] = (),
+) -> Operation[StepResult]
+```
+
+Accepts an optimizer step over the accumulated gradients: the run's
+optimizer, dividing by the targets, at `learning_rate` if named,
+for this step alone, else at its own.
+
+### TrainingClient.save_state
+
+```python
+async def save_state(
+    name: str,
+    *,
+    ttl_s: int | None = None,
+    key: str | None = None,
+    after: Sequence[Operation[Any]] = (),
+) -> Operation[StateCheckpoint]
+```
+
+Accept a save of the run's training state, its weights with its
+optimizer's, at its current step; a sampler converts it at launch.
+Await `result()` separately: it answers once the step is saved,
+while its upload may still be going on (`wait_checkpoint`).
+
+The name belongs to the project and replaces its previous target only
+on successful completion. A wait timeout never cancels this operation.
+
+### TrainingClient.publish_weights
+
+```python
+async def publish_weights(
+    *,
+    key: str | None = None,
+    after: Sequence[Operation[Any]] = (),
+) -> Operation[PublishResult]
+```
+
+Accepts a publish of the run's current step into the run's
+sampler, which serves it from then on. It sits at a
+step boundary, as a save does: `GradientsPending` with gradients
+accumulated and not applied. A loop submits it with its step and
+need not await it; its result names the version now served.
+`SamplerFailed` if the run's sampler failed, or did not take it.
+
+### TrainingClient.create_sampling_client
+
+```python
+async def create_sampling_client(
+    *,
+    max_seq_len: int,
+    max_concurrent_sequences: int,
+    key: str | None = None,
+    timeout_s: float | None = None,
+) -> SamplingClient
+```
+
+Create this run's sampler and wait until it is linked to the
+run's trainer: a sampler of the session, as
+`ServiceClient.create_sampling_client` makes, whose source is this
+run. It serves nothing until the run's first `publish_weights`,
+and then each version the run publishes. A run has one at a time;
+a failed or stopped one is replaced by creating another. The
+deadline and the key work as the service client's do.
+
+### TrainingClient.save_weights
+
+```python
+async def save_weights(
+    name: str,
+    *,
+    ttl_s: int | None = None,
+    key: str | None = None,
+    after: Sequence[Operation[Any]] = (),
+) -> Operation[WeightsCheckpoint]
+```
+
+Accept an export of the weights alone, for sampling:
+Hugging Face safetensors, or PEFT's layout for LoRA, which a sampler
+loads as they are. It holds no optimizer state.
+
+The name belongs to the project and replaces its previous target only
+on successful completion. A wait timeout never cancels this operation.
+
+### TrainingClient.find_operation
+
+```python
+async def find_operation(key: str, *, epoch: int | None = None) -> Operation[Any] | None
+```
+
+The operation the key names in the epoch, the run's current one by
+default; how a submit whose answer was lost is found.
+
+### TrainingClient.wait_until_ready
+
+```python
+async def wait_until_ready(*, timeout_s: float | None = None) -> None
+```
+
+Wait for an active run. A failed run raises its recorded error or
+`RunStateLost`. A deleted run raises `Cancelled`, and a suspended
+run raises `RunSuspended`. Waiting starts and resumes nothing.
+Log a warning each time the organization's GPU limit or the queue
+starts holding the run back, including when the reason changes.
+
+### TrainingClient.status
+
+```python
+async def status() -> RunStatus
+```
+
+The run as the service holds it now: its state, epoch and steps.
+
+### TrainingClient.delete
+
+```python
+async def delete() -> None
+```
+
+Deletes the run: its queued operations are cancelled, a running one
+finishes, and its GPUs are released.
+
+## RunStatus
+
+A run, as the service holds it now.
+
+```python
+RunStatus(
+    *,
+    state: RunState,
+    epoch: int,
+    step: int,
+    durable_step: int,
+    waiting_reason: Literal['org_gpu_limit', 'queue'] | None = None,
+)
+```
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `state` | `RunState` | required | Where the run is. |
+| `epoch` | `int` | required | The run's epoch; a rollback starts the next one. |
+| `step` | `int` | required | Completed optimizer steps. |
+| `durable_step` | `int` | required | The newest step a restore point or a state checkpoint covers. |
+| `waiting_reason` | `Literal['org_gpu_limit', 'queue'] \| None` | `None` | Why a queued, recovering or resuming run has no trainer yet: "org_gpu_limit" while its organization's GPUs in use leave no room for it, "queue" while it waits its turn for GPUs, or None. |
+
+## RunState
+
+Where a run is.
+
+| Member | Value |
+|---|---|
+| `QUEUED` | `'queued'` |
+| `STARTING` | `'starting'` |
+| `ACTIVE` | `'active'` |
+| `RECOVERING` | `'recovering'` |
+| `SUSPENDED` | `'suspended'` |
+| `RESUMING` | `'resuming'` |
+| `FAILED` | `'failed'` |
+| `DELETED` | `'deleted'` |
+
+## Operation
+
+An accepted operation of a run, made by its run's client.
+
+| Attribute | Description |
+|---|---|
+| `id` | The service's name for it. |
+| `seq` | Its place in its run's order. |
+| `key` | Its idempotency key, unique in its epoch of the run. |
+| `epoch` | The run's epoch it was accepted in. |
+| `kind` | `forward_backward`, `optim_step`, `save_checkpoint` (`save_state`'s), `save_weights` or `publish_weights`. |
+
+### Operation.result
+
+```python
+async def result(*, timeout_s: float | None = None) -> T
+```
+
+What it computed, once it has run; TimeoutError once `timeout_s`
+has passed, resends to an unreachable API included. `state()` reads
+where it is without waiting.
+
+### Operation.state
+
+```python
+async def state() -> OperationState
+```
+
+Where the operation is now, read without waiting.
+
+## OperationState
+
+Where an operation is.
+
+| Member | Value |
+|---|---|
+| `QUEUED` | `'queued'` |
+| `RUNNING` | `'running'` |
+| `OUTCOME_UNKNOWN` | `'outcome_unknown'` |
+| `SUCCEEDED` | `'succeeded'` |
+| `FAILED` | `'failed'` |
+| `CANCELLED` | `'cancelled'` |
 
 ## TrainingConfig
 
@@ -336,288 +582,3 @@ Version(*, run_id: str, epoch: int, step: int)
 | `run_id` | `str` | required | The run that trained them. |
 | `epoch` | `int` | required | The run's epoch they were made in; it counts the run's rollbacks. |
 | `step` | `int` | required | The optimizer steps the run had completed. |
-
-## Checkpoint
-
-A checkpoint observed at save or registry lookup time: a
-`StateCheckpoint` or a `WeightsCheckpoint`, which `kind` names.
-
-```python
-Checkpoint(
-    *,
-    name: str,
-    expires_at: datetime | None,
-    id: str,
-    operation_id: str | None,
-    project: str,
-    principal: str,
-    source_run_id: str,
-    version: Version,
-    model_spec: ModelSpec,
-    size_bytes: int,
-    created_at: datetime,
-    state: CheckpointState,
-    failure: str | None = None,
-)
-```
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `name` | `str` | required | The name it binds once `READY_TO_USE`; until then, the name its save or export asked for, which still resolves to its previous target. |
-| `expires_at` | `datetime \| None` | required | Set once `READY_TO_USE`, when its TTL starts. An export takes no TTL of its own but its source's `expires_at`, copied at its first request; a retry after it failed keeps that copy. |
-| `id` | `str` | required | The service's name for it, which `get_checkpoint` and `wait_checkpoint` take. |
-| `operation_id` | `str \| None` | required | The save operation that made it; None for a checkpoint no save made, such as an exported one. |
-| `project` | `str` | required | The project it belongs to. |
-| `principal` | `str` | required | Creating session's user or service identity; an export's is its source's. |
-| `source_run_id` | `str` | required | The run it was saved from. |
-| `version` | `Version` | required | Exact source run, epoch and committed optimizer step. |
-| `model_spec` | `ModelSpec` | required | Source run model name and exact trainable parameters. |
-| `size_bytes` | `int` | required | Physical directory size, known once `READY_TO_USE`, and 0 before; aliases do not duplicate bytes. |
-| `created_at` | `datetime` | required | Time of registry publication once `READY_TO_USE`; before, the time its save succeeded or, for an export, the time it was requested, or last requested again after it failed. With timezone. |
-| `state` | `CheckpointState` | required | Where it is; see `CheckpointState`. |
-| `failure` | `str \| None` | `None` | Why a `FAILED` checkpoint failed, for people; None otherwise. |
-
-## StateCheckpoint
-
-Training state, from `save_state`: the weights with the optimizer's
-state, which a sampler converts at launch.
-
-Its fields are `Checkpoint`'s.
-
-| Class attribute | Value | Description |
-|---|---|---|
-| `kind` | `'state'` | `state` or `weights`: which save made it, or `weights` for an export of a state checkpoint. |
-
-## WeightsCheckpoint
-
-The weights alone, from `save_weights` or exported from a
-full-parameter `StateCheckpoint`: Hugging Face safetensors, or PEFT's
-layout for LoRA, which a sampler loads as they are. It holds no
-optimizer state.
-
-Its fields are `Checkpoint`'s.
-
-| Class attribute | Value | Description |
-|---|---|---|
-| `kind` | `'weights'` | `state` or `weights`: which save made it, or `weights` for an export of a state checkpoint. |
-
-## CheckpointState
-
-Where a checkpoint is. A save succeeds once its step is
-on the run's disk, and its checkpoint is `UPLOADING`; only a
-`READY_TO_USE` one is uploaded, named and loadable.
-
-| Member | Value |
-|---|---|
-| `UPLOADING` | `'uploading'` |
-| `READY_TO_USE` | `'ready_to_use'` |
-| `FAILED` | `'failed'` |
-
-## SamplerConfig
-
-What a sampler serves, and how much.
-
-```python
-SamplerConfig(*, checkpoint_name: str, max_seq_len: int, max_concurrent_sequences: int)
-```
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `checkpoint_name` | `str` | required | A published checkpoint of the session's project, by its name, or `base:<model>` for a catalog model's base weights. Resolved once, when the sampler is created: a later publication under the same name does not change what it serves. Or `run:<run_id>` for a run of the session, as `TrainingClient.create_sampling_client` writes it: the sampler serves each version the run publishes to it. |
-| `max_seq_len` | `int` | required | The longest prompt plus completion one sample takes, in tokens. |
-| `max_concurrent_sequences` | `int` | required | The sequences the sampler generates at once; a request for `n` completions takes `n` of them. |
-
-### SamplerConfig.base_model
-
-Property: `str \| None`.
-
-The catalog model a `base:` reference names; None for a checkpoint.
-
-### SamplerConfig.run_id
-
-Property: `str \| None`.
-
-The run a `run:` reference names; None for any other source.
-
-## SamplingParams
-
-How each completion is drawn.
-
-```python
-SamplingParams(
-    *,
-    max_tokens: int,
-    temperature: float = 1.0,
-    top_p: float = 1.0,
-    stop_token_ids: Sequence[int] = (),
-)
-```
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `max_tokens` | `int` | required | The most tokens each completion generates. |
-| `temperature` | `float` | `1.0` | 0 is greedy. |
-| `top_p` | `float` | `1.0` | Nucleus sampling's mass, in (0, 1]. |
-| `stop_token_ids` | `Sequence[int]` | `()` | Token ids that end a completion. |
-
-## SampleRequest
-
-`n` completions of one prompt: what `SamplingClient.sample` sends.
-
-```python
-SampleRequest(*, prompt: Sequence[int], params: SamplingParams, n: int = 1)
-```
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `prompt` | `Sequence[int]` | required | Token ids, never text; at least one. |
-| `params` | `SamplingParams` | required | How each completion is drawn. |
-| `n` | `int` | `1` | Completions wanted; each takes one of the sampler's `max_concurrent_sequences` while it generates. |
-
-### SampleRequest.check
-
-```python
-def check(config: SamplerConfig) -> None
-```
-
-InvalidArgument unless the sampler `config` describes can serve
-it: an `n` it could never fit would wait forever.
-
-## SampleResult
-
-A request's completions, `n` of them, and what generated them.
-
-```python
-SampleResult(
-    *,
-    sequences: Sequence[SampleSequence],
-    model: str,
-    checkpoint_name: str,
-    version: Version | None = None,
-)
-```
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `sequences` | `Sequence[SampleSequence]` | required | The completions, one per `n`. |
-| `model` | `str` | required | The catalog model the sampler serves. |
-| `checkpoint_name` | `str` | required | As the sampler was created with it. |
-| `version` | `Version \| None` | `None` | The trained weights it serves; None for a base reference, and for a run's sampler, whose sequences each name their own. |
-
-## SampleSequence
-
-One completion.
-
-```python
-SampleSequence(
-    *,
-    token_ids: Sequence[int],
-    logprobs: Sequence[float],
-    finish_reason: FinishReason,
-    cached_tokens: int = 0,
-    version: Version | None = None,
-)
-```
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `token_ids` | `Sequence[int]` | required | The tokens generated. |
-| `logprobs` | `Sequence[float]` | required | The engine's log probability of each chosen token, one per token; not a normalized distribution over candidates. |
-| `finish_reason` | `FinishReason` | required | Why it ended. |
-| `cached_tokens` | `int` | `0` | Prompt tokens the engine's prefix cache served. |
-| `version` | `Version \| None` | `None` | The trained weights that generated it. From a run's sampler, the oldest version that generated one of its tokens: a publish during the generation lands under it. None for a base reference. |
-
-## SamplingUsage
-
-The tokens of a request's engine work, or of a sampler's requests
-summed.
-
-```python
-SamplingUsage(
-    *,
-    num_prompt_tokens: int,
-    num_generated_tokens: int,
-    num_cached_tokens: int,
-)
-```
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `num_prompt_tokens` | `int` | required | The prompt's tokens, counted once per request whatever its `n`: the engine computes a prompt once and its `n` sequences share it. |
-| `num_generated_tokens` | `int` | required | Every token generated, over all `n` sequences. |
-| `num_cached_tokens` | `int` | required | The prompt tokens the engine's prefix cache served, the most any of the request's sequences reported; at most `num_prompt_tokens`. For `n` above 1 the engine first computes the prompt once, then reports it cached for each copy, so this can count prompt tokens that request computed. |
-
-## FinishReason
-
-Why a completion ended: `STOP` at a stop token or the model's end
-of text, `LENGTH` at `max_tokens`.
-
-| Member | Value |
-|---|---|
-| `STOP` | `'stop'` |
-| `LENGTH` | `'length'` |
-
-## DownloadResult
-
-A finished download: every file complete and correct.
-
-```python
-DownloadResult(*, directory: Path, files: int, size_bytes: int)
-```
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `directory` | `Path` | required | Where the files are, as a model directory. |
-| `files` | `int` | required | How many files the checkpoint has. |
-| `size_bytes` | `int` | required | The checkpoint's bytes, all on disk. |
-
-## DownloadPlan
-
-What a download found on disk before its first byte.
-
-```python
-DownloadPlan(*, files: int, size_bytes: int, on_disk_bytes: int)
-```
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `files` | `int` | required | The checkpoint's files. |
-| `size_bytes` | `int` | required | The checkpoint's bytes. |
-| `on_disk_bytes` | `int` | required | Bytes already on disk, finished or partial, which the download keeps. |
-
-## DownloadObserver
-
-What a download tells its caller as it goes, such as a progress bar.
-None of its methods ever receives a URL.
-
-### DownloadObserver.started
-
-```python
-def started(plan: DownloadPlan) -> None
-```
-
-Once, before the first byte: what is to come and what is on disk.
-
-### DownloadObserver.advanced
-
-```python
-def advanced(size_bytes: int) -> None
-```
-
-Bytes written; negative when a file starts again from byte 0.
-
-### DownloadObserver.finished
-
-```python
-def finished(path: str) -> None
-```
-
-A file is complete and correct, with its final name.
-
-### DownloadObserver.notice
-
-```python
-def notice(message: str) -> None
-```
-
-A message for people: a lost connection, a file downloaded again.

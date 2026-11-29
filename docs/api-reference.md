@@ -1,587 +1,110 @@
 # Looper SDK reference
 
-The clients a program holds: its session, each run it trains, each operation it submits, and each sampler it samples.
+Every name a program imports from `looper_sdk`, by the area it works in, each with what it is. Each value is frozen and checks itself when it is made: an invalid one raises `InvalidArgument`, before anything is sent.
 
-Generated from the docstrings of goaly-looper 0.1.0b6. Import every name from `looper_sdk`. The reference has three pages: [clients](api-reference.md), [values](api-values.md) and [errors](api-errors.md).
+Generated from the docstrings of goaly-looper 0.1.0b6. Import every name from `looper_sdk`. The reference has [an overview](api-reference.md) and a page per area: [session](api-session.md), [training](api-training.md), [sampling](api-sampling.md), [checkpoints](api-checkpoints.md) and [errors](api-errors.md).
 
-## ServiceClient
+## Session
 
-A program's session with Looper, built from `ServiceClient.Config`.
-
-It creates the runs a program trains, each with a `TrainingClient`,
-and the samplers it samples, each with a `SamplingClient`, and reads
-the project's checkpoints. Everything it creates belongs to its session:
-closing it, with `close()` or by leaving `async with`, retires the
-session's runs and samplers, while their checkpoints stay.
-
-### ServiceClient.Config
-
-Where the service is, who calls it, and how long a call may take.
-
-```python
-ServiceClient.Config(
-    *,
-    base_url: str = 'https://api.looper.goaly.ai',
-    project: str,
-    display_name: str | None = None,
-    api_key: str | None = None,
-    request_timeout_s: float = 60.0,
-    retry_timeout_s: float = 300.0,
-)
-```
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `base_url` | `str` | `'https://api.looper.goaly.ai'` | The API root without `/v1`: production by default, `https://dev.api.looper.goaly.ai` for dev. |
-| `project` | `str` | required | The project the session opens in; its runs belong to it. |
-| `display_name` | `str \| None` | `None` | A label for the session on the console: 1 to 255 ASCII letters, digits, `_` or `-`. Not unique, and fixed once the session opens. None for no label. |
-| `api_key` | `str \| None` | `None` | The API key every request sends as `Authorization: Bearer`. None reads `$LOOPER_API_KEY` when the client is built; with neither, no credential is sent and `build()` raises `Unauthenticated`. Kept out of the config's repr, so a logged config never shows it. |
-| `request_timeout_s` | `float` | `60.0` | One HTTP request's deadline. It must exceed the 30 s an await waits at the API. |
-| `retry_timeout_s` | `float` | `300.0` | How long a call keeps resending a retryable failure, such as the API's restart, before raising it. |
-
-### ServiceClient.Config.build
-
-```python
-async def build(runtime: ServiceClient.Runtime | None = None) -> ServiceClient
-```
-
-Opens the program's session.
-
-### ServiceClient.Runtime
-
-What a client is built over, besides its config.
-
-```python
-ServiceClient.Runtime(
-    *,
-    transport: httpx.AsyncBaseTransport | None = None,
-    storage_transport: httpx.AsyncBaseTransport | None = None,
-)
-```
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `transport` | `httpx.AsyncBaseTransport \| None` | `None` | The HTTP transport, such as one in front of an API in the caller's process; None for httpx's own. |
-| `storage_transport` | `httpx.AsyncBaseTransport \| None` | `None` | The transport that downloads take to storage's signed URLs, such as a test's storage; None for httpx's own. |
-
-### ServiceClient.create_training_client
-
-```python
-async def create_training_client(
-    config: TrainingConfig,
-    *,
-    key: str | None = None,
-    timeout_s: float | None = None,
-) -> TrainingClient
-```
-
-Create a run and wait until its training node is ready.
-
-The optional deadline covers submission, retries and readiness. A timeout
-leaves accepted backend work intact; its error identifies the creation.
-
-### ServiceClient.create_sampling_client
-
-```python
-async def create_sampling_client(
-    config: SamplerConfig,
-    *,
-    key: str | None = None,
-    timeout_s: float | None = None,
-) -> SamplingClient
-```
-
-Create a sampler and wait until it serves: its
-source resolved and pinned, its GPUs started, a checkpoint converted
-and its model loaded. As `create_training_client`: the deadline
-covers submission, retries and readiness, and a timeout leaves the
-accepted sampler starting, its error naming it; resending under the
-same key answers the same sampler. A refusal, such as
-`CheckpointNotReady` for a name still uploading or still being
-exported, raises at once.
-
-### ServiceClient.get_checkpoint
-
-```python
-async def get_checkpoint(checkpoint_id: str) -> Checkpoint
-```
-
-The project's checkpoint of that id, in whatever stage it is.
-`NotFound` if the project has none.
-
-### ServiceClient.wait_checkpoint
-
-```python
-async def wait_checkpoint(
-    checkpoint_id: str,
-    *,
-    timeout_s: float | None = None,
-) -> Checkpoint
-```
-
-The checkpoint once it is `READY_TO_USE`: uploaded, named and
-loadable. `CheckpointFailed` once it failed, and
-TimeoutError once `timeout_s` has passed; the upload goes on.
-
-### ServiceClient.get_checkpoint_by_name
-
-```python
-async def get_checkpoint_by_name(name: str) -> Checkpoint
-```
-
-The checkpoint the project's `name` binds: the last one that
-reached `READY_TO_USE` under it. `NotFound` if the
-name binds none, as before the first one is ready.
-
-### ServiceClient.list_checkpoints
-
-```python
-async def list_checkpoints(
-    *,
-    limit: int = 100,
-    after_name: str | None = None,
-) -> tuple[Checkpoint, ...]
-```
-
-The project's named checkpoints, in name order: up to `limit`,
-1 to 1000, of those named after `after_name`, or from the first.
-Pass the last name returned as `after_name` to read the next page.
-
-### ServiceClient.delete_checkpoint
-
-```python
-async def delete_checkpoint(checkpoint_id: str) -> None
-```
-
-Deletes the checkpoint's name; its files are reclaimed later. An id
-the project does not name deletes nothing: a `FAILED` checkpoint
-holds no name, so `get_checkpoint` still reads it. A checkpoint still
-being exported raises `CheckpointNotReady`: delete it once it is
-`READY_TO_USE`.
-
-### ServiceClient.download_checkpoint
-
-```python
-async def download_checkpoint(
-    checkpoint_id: str,
-    directory: str | os.PathLike[str],
-    *,
-    verify: bool = False,
-    parallel: int = 8,
-    observer: DownloadObserver | None = None,
-) -> DownloadResult
-```
-
-Downloads a ready weights checkpoint's files into `directory`.
-Run it again after a stop: it continues from the bytes on disk.
-`verify` checks finished files again; `observer` follows
-progress. `DownloadError` means the directory or a file needs the
-user.
-
-### ServiceClient.close
-
-```python
-async def close(*, timeout_s: float | None = 70.0) -> None
-```
-
-Closes the session. Its backend runs and samplers are retired
-asynchronously.
-
-## DEFAULT_BASE_URL
-
-The API root a `ServiceClient.Config` uses unless it names another.
-
-```python
-DEFAULT_BASE_URL = 'https://api.looper.goaly.ai'
-```
-
-## TrainingClient
-
-A run's writer, made by `ServiceClient.create_training_client`.
-
-Every submit (`forward_backward`, `optim_step`, `save_state`,
-`save_weights`, `publish_weights`) returns an `Operation` once the
-service has accepted it, in the order the program submitted it; its
-`result()` waits for what it computed. Each submit carries a `key`, a
-new UUID unless the caller names one: a resend under the same key, in
-the same epoch, returns the operation already accepted instead of a
-second one, and `find_operation` finds it after a lost answer.
-`after` names operations this one runs only after; if one of them
-fails, this one fails with `DependencyFailed` without running. A
-`RunRolledBack` moves the client to the run's new epoch, whose keys
-are new.
-
-| Attribute | Description |
+| Name | What it is |
 |---|---|
-| `run_id` | The run's id. |
-| `epoch` | The run's epoch as this client last saw it, which its submits carry. |
+| [`ServiceClient`](api-session.md#serviceclient) | A program's session with Looper, built from `ServiceClient.Config`. |
+| [`DEFAULT_BASE_URL`](api-session.md#default_base_url) | The API root a `ServiceClient.Config` uses unless it names another. |
 
-### TrainingClient.forward_backward
+## Training
 
-```python
-async def forward_backward(
-    data: Sequence[Datum],
-    loss: Loss,
-    *,
-    key: str | None = None,
-    after: Sequence[Operation[Any]] = (),
-) -> Operation[ForwardBackwardResult]
-```
-
-Accepts a forward and backward pass over the data, whose gradients
-accumulate until the next `optim_step`.
-
-### TrainingClient.optim_step
-
-```python
-async def optim_step(
-    *,
-    learning_rate: float | None = None,
-    key: str | None = None,
-    after: Sequence[Operation[Any]] = (),
-) -> Operation[StepResult]
-```
-
-Accepts an optimizer step over the accumulated gradients: the run's
-optimizer, dividing by the targets, at `learning_rate` if named,
-for this step alone, else at its own.
-
-### TrainingClient.save_state
-
-```python
-async def save_state(
-    name: str,
-    *,
-    ttl_s: int | None = None,
-    key: str | None = None,
-    after: Sequence[Operation[Any]] = (),
-) -> Operation[StateCheckpoint]
-```
-
-Accept a save of the run's training state, its weights with its
-optimizer's, at its current step; a sampler converts it at launch.
-Await `result()` separately: it answers once the step is saved,
-while its upload may still be going on (`wait_checkpoint`).
-
-The name belongs to the project and replaces its previous target only
-on successful completion. A wait timeout never cancels this operation.
-
-### TrainingClient.publish_weights
-
-```python
-async def publish_weights(
-    *,
-    key: str | None = None,
-    after: Sequence[Operation[Any]] = (),
-) -> Operation[PublishResult]
-```
-
-Accepts a publish of the run's current step into the run's
-sampler, which serves it from then on. It sits at a
-step boundary, as a save does: `GradientsPending` with gradients
-accumulated and not applied. A loop submits it with its step and
-need not await it; its result names the version now served.
-`SamplerFailed` if the run's sampler failed, or did not take it.
-
-### TrainingClient.create_sampling_client
-
-```python
-async def create_sampling_client(
-    *,
-    max_seq_len: int,
-    max_concurrent_sequences: int,
-    key: str | None = None,
-    timeout_s: float | None = None,
-) -> SamplingClient
-```
-
-Create this run's sampler and wait until it is linked to the
-run's trainer: a sampler of the session, as
-`ServiceClient.create_sampling_client` makes, whose source is this
-run. It serves nothing until the run's first `publish_weights`,
-and then each version the run publishes. A run has one at a time;
-a failed or stopped one is replaced by creating another. The
-deadline and the key work as the service client's do.
-
-### TrainingClient.save_weights
-
-```python
-async def save_weights(
-    name: str,
-    *,
-    ttl_s: int | None = None,
-    key: str | None = None,
-    after: Sequence[Operation[Any]] = (),
-) -> Operation[WeightsCheckpoint]
-```
-
-Accept an export of the weights alone, for sampling:
-Hugging Face safetensors, or PEFT's layout for LoRA, which a sampler
-loads as they are. It holds no optimizer state.
-
-The name belongs to the project and replaces its previous target only
-on successful completion. A wait timeout never cancels this operation.
-
-### TrainingClient.find_operation
-
-```python
-async def find_operation(key: str, *, epoch: int | None = None) -> Operation[Any] | None
-```
-
-The operation the key names in the epoch, the run's current one by
-default; how a submit whose answer was lost is found.
-
-### TrainingClient.wait_until_ready
-
-```python
-async def wait_until_ready(*, timeout_s: float | None = None) -> None
-```
-
-Wait for an active run. A failed run raises its recorded error or
-`RunStateLost`. A deleted run raises `Cancelled`, and a suspended
-run raises `RunSuspended`. Waiting starts and resumes nothing.
-Log a warning each time the organization's GPU limit or the queue
-starts holding the run back, including when the reason changes.
-
-### TrainingClient.status
-
-```python
-async def status() -> RunStatus
-```
-
-The run as the service holds it now: its state, epoch and steps.
-
-### TrainingClient.delete
-
-```python
-async def delete() -> None
-```
-
-Deletes the run: its queued operations are cancelled, a running one
-finishes, and its GPUs are released.
-
-## RunStatus
-
-A run, as the service holds it now.
-
-```python
-RunStatus(
-    *,
-    state: RunState,
-    epoch: int,
-    step: int,
-    durable_step: int,
-    waiting_reason: Literal['org_gpu_limit', 'queue'] | None = None,
-)
-```
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `state` | `RunState` | required | Where the run is. |
-| `epoch` | `int` | required | The run's epoch; a rollback starts the next one. |
-| `step` | `int` | required | Completed optimizer steps. |
-| `durable_step` | `int` | required | The newest step a restore point or a state checkpoint covers. |
-| `waiting_reason` | `Literal['org_gpu_limit', 'queue'] \| None` | `None` | Why a queued, recovering or resuming run has no trainer yet: "org_gpu_limit" while its organization's GPUs in use leave no room for it, "queue" while it waits its turn for GPUs, or None. |
-
-## RunState
-
-Where a run is.
-
-| Member | Value |
+| Name | What it is |
 |---|---|
-| `QUEUED` | `'queued'` |
-| `STARTING` | `'starting'` |
-| `ACTIVE` | `'active'` |
-| `RECOVERING` | `'recovering'` |
-| `SUSPENDED` | `'suspended'` |
-| `RESUMING` | `'resuming'` |
-| `FAILED` | `'failed'` |
-| `DELETED` | `'deleted'` |
+| [`TrainingClient`](api-training.md#trainingclient) | A run's writer, made by `ServiceClient.create_training_client`. |
+| [`RunStatus`](api-training.md#runstatus) | A run, as the service holds it now. |
+| [`RunState`](api-training.md#runstate) | Where a run is. |
+| [`Operation`](api-training.md#operation) | An accepted operation of a run, made by its run's client. |
+| [`OperationState`](api-training.md#operationstate) | Where an operation is. |
+| [`TrainingConfig`](api-training.md#trainingconfig) | What a run trains, and how much. |
+| [`Lora`](api-training.md#lora) | Low-rank factors over the frozen base. |
+| [`Full`](api-training.md#full) | Every parameter trains. |
+| [`ModelSpec`](api-training.md#modelspec) | A saved model's identity and trainable parameters. |
+| [`AdamW`](api-training.md#adamw) | AdamW over every trainable parameter: fp32 moments, bias correction counted over the run's own steps. |
+| [`Muon`](api-training.md#muon) | Muon over the model's matrices, and AdamW over every other parameter, at one learning rate and one weight decay: each matrix's update is orthogonalized and scaled to AdamW's update size. |
+| [`Optimizer`](api-training.md#optimizer) | Any optimizer a run may name in `TrainingConfig.optimizer`. |
+| [`Datum`](api-training.md#datum) | One sequence: each token after the first is a target, predicted from the tokens before it. |
+| [`CrossEntropy`](api-training.md#crossentropy) | SFT: −Σ log π_θ(y), the targets imitated. |
+| [`Grpo`](api-training.md#grpo) | GRPO: each datum's reward normalized within its group, trained with PPO's clipped surrogate, and with `kl_weight` above 0 a penalty on the policy drifting from the sampler. |
+| [`Dapo`](api-training.md#dapo) | DAPO: GRPO's advantages and loss with the clip's upper bound at 0.28. |
+| [`Loss`](api-training.md#loss) | Any loss a `forward_backward` call may name. |
+| [`ForwardBackwardResult`](api-training.md#forwardbackwardresult) | What a forward_backward counted from its request. |
+| [`DatumResult`](api-training.md#datumresult) | One datum's results, in the order of the call's data. |
+| [`StepResult`](api-training.md#stepresult) | Both halves of an optim_step's reduction. |
+| [`PublishResult`](api-training.md#publishresult) | What a publish_weights moved. |
+| [`Version`](api-training.md#version) | A run's weights after some optimizer steps. |
 
-## Operation
+## Sampling
 
-An accepted operation of a run, made by its run's client.
-
-| Attribute | Description |
+| Name | What it is |
 |---|---|
-| `id` | The service's name for it. |
-| `seq` | Its place in its run's order. |
-| `key` | Its idempotency key, unique in its epoch of the run. |
-| `epoch` | The run's epoch it was accepted in. |
-| `kind` | `forward_backward`, `optim_step`, `save_checkpoint` (`save_state`'s), `save_weights` or `publish_weights`. |
+| [`SamplingClient`](api-sampling.md#samplingclient) | One sampler of the program's session, made by `ServiceClient.create_sampling_client` or, for a run's own sampler, `TrainingClient.create_sampling_client`. |
+| [`SamplingOperation`](api-sampling.md#samplingoperation) | Sampling that may replace a retryable failed operation. |
+| [`SamplerStatus`](api-sampling.md#samplerstatus) | What the service last observed of a sampler: not proof that it is alive now. |
+| [`SamplerState`](api-sampling.md#samplerstate) | Where a sampler is. |
+| [`SamplerConfig`](api-sampling.md#samplerconfig) | What a sampler serves, and how much. |
+| [`SamplingParams`](api-sampling.md#samplingparams) | How each completion is drawn. |
+| [`SampleRequest`](api-sampling.md#samplerequest) | `n` completions of one prompt: what `SamplingClient.sample` sends. |
+| [`SampleResult`](api-sampling.md#sampleresult) | A request's completions, `n` of them, and what generated them. |
+| [`SampleSequence`](api-sampling.md#samplesequence) | One completion. |
+| [`SamplingUsage`](api-sampling.md#samplingusage) | The tokens of a request's engine work, or of a sampler's requests summed. |
+| [`FinishReason`](api-sampling.md#finishreason) | Why a completion ended: `STOP` at a stop token or the model's end of text, `LENGTH` at `max_tokens`. |
 
-### Operation.result
+## Checkpoints
 
-```python
-async def result(*, timeout_s: float | None = None) -> T
-```
-
-What it computed, once it has run; TimeoutError once `timeout_s`
-has passed, resends to an unreachable API included. `state()` reads
-where it is without waiting.
-
-### Operation.state
-
-```python
-async def state() -> OperationState
-```
-
-Where the operation is now, read without waiting.
-
-## OperationState
-
-Where an operation is.
-
-| Member | Value |
+| Name | What it is |
 |---|---|
-| `QUEUED` | `'queued'` |
-| `RUNNING` | `'running'` |
-| `OUTCOME_UNKNOWN` | `'outcome_unknown'` |
-| `SUCCEEDED` | `'succeeded'` |
-| `FAILED` | `'failed'` |
-| `CANCELLED` | `'cancelled'` |
+| [`Checkpoint`](api-checkpoints.md#checkpoint) | A checkpoint observed at save or registry lookup time: a `StateCheckpoint` or a `WeightsCheckpoint`, which `kind` names. |
+| [`StateCheckpoint`](api-checkpoints.md#statecheckpoint) | Training state, from `save_state`: the weights with the optimizer's state, which a sampler converts at launch. |
+| [`WeightsCheckpoint`](api-checkpoints.md#weightscheckpoint) | The weights alone, from `save_weights` or exported from a full-parameter `StateCheckpoint`: Hugging Face safetensors, or PEFT's layout for LoRA, which a sampler loads as they are. |
+| [`CheckpointState`](api-checkpoints.md#checkpointstate) | Where a checkpoint is. |
+| [`DownloadResult`](api-checkpoints.md#downloadresult) | A finished download: every file complete and correct. |
+| [`DownloadPlan`](api-checkpoints.md#downloadplan) | What a download found on disk before its first byte. |
+| [`DownloadObserver`](api-checkpoints.md#downloadobserver) | What a download tells its caller as it goes, such as a progress bar. |
 
-## SamplingClient
+## Errors
 
-One sampler of the program's session, made by
-`ServiceClient.create_sampling_client` or, for a run's own sampler,
-`TrainingClient.create_sampling_client`.
-
-| Attribute | Description |
+| Name | What it is |
 |---|---|
-| `sampler_id` | The service's name for it. |
-| `config` | What it was created with: its source and sizes. |
-| `checkpoint_name` | What it serves, as it was created. |
-
-### SamplingClient.status
-
-```python
-async def status() -> SamplerStatus
-```
-
-What the service last observed: not proof the sampler is alive now.
-
-### SamplingClient.wait_until_ready
-
-```python
-async def wait_until_ready(*, timeout_s: float | None = None) -> None
-```
-
-Return once the sampler is ready: its model converted, loaded and
-serving. `SamplerFailed` if it ended instead; TimeoutError once
-`timeout_s` passed, which leaves it starting. While it waits for its
-organization's GPU limit or for its turn for GPUs, it logs a warning
-each time the reason appears or changes.
-
-### SamplingClient.sample
-
-```python
-async def sample(
-    prompt: Sequence[int],
-    *,
-    params: SamplingParams,
-    n: int = 1,
-    key: str | None = None,
-    max_attempts: int = 3,
-) -> SamplingOperation
-```
-
-Queue `n` completions of `prompt` and return the operation once
-the service has accepted it. A request this sampler could never serve
-is refused here, before anything is sent. `result()` replaces terminal
-retryable failures up to `max_attempts` including this acceptance;
-1 disables replacement. Each replacement can sample newer weights.
-
-### SamplingClient.stop
-
-```python
-async def stop() -> None
-```
-
-Stop the sampler: its unfinished requests are cancelled and its
-GPUs released. Completed results stay readable.
-
-## SamplingOperation
-
-Sampling that may replace a retryable failed operation.
-
-| Attribute | Description |
-|---|---|
-| `id` | The latest accepted server operation; can change during result(). |
-| `key` | Its acceptance key, which changes with its operation ID. |
-
-### SamplingOperation.state
-
-```python
-async def state() -> OperationState
-```
-
-The latest known operation's state; initiates no replacement.
-
-### SamplingOperation.usage
-
-```python
-async def usage() -> SamplingUsage | None
-```
-
-The latest known operation's tokens, read now: None until it
-succeeded, or for one recorded before Looper counted tokens. Kept
-after its result's bytes expire.
-
-### SamplingOperation.result
-
-```python
-async def result(*, timeout_s: float | None = None) -> SampleResult
-```
-
-Wait, replacing terminal retryable failures within the attempt cap.
-
-The timeout covers lock acquisition, backoff, submissions and all
-attempts for this wait. Timeout or cancellation leaves remote work
-intact; a later wait resumes without resetting the cap. Other errors
-propagate unchanged. Replacements may produce different samples.
-
-## SamplerStatus
-
-What the service last observed of a sampler: not proof that it is
-alive now.
-
-```python
-SamplerStatus(
-    *,
-    id: str,
-    config: SamplerConfig,
-    state: SamplerState,
-    model: str,
-    version: Version | None,
-    created_at: datetime,
-    error: LooperError | None = None,
-    usage: SamplingUsage | None = None,
-    waiting_reason: Literal['org_gpu_limit', 'queue'] | None = None,
-)
-```
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `id` | `str` | required | The service's name for it. |
-| `config` | `SamplerConfig` | required | What it was created with. |
-| `state` | `SamplerState` | required | Where it is. |
-| `model` | `str` | required | The catalog model it serves, a checkpoint's base included. |
-| `version` | `Version \| None` | required | The trained weights it serves, as its checkpoint recorded them when the sampler was created; None for a base reference. A run's sampler: the version its run last published to it, and None before the first. |
-| `created_at` | `datetime` | required | When the service accepted it. |
-| `error` | `LooperError \| None` | `None` | Why it failed, once it has; None otherwise. |
-| `usage` | `SamplingUsage \| None` | `None` | Its succeeded requests' usage, summed when the status was read; None when one of them was recorded before Looper counted tokens. |
-| `waiting_reason` | `Literal['org_gpu_limit', 'queue'] \| None` | `None` | Why a starting sampler has not started: "org_gpu_limit" while its organization's GPUs in use leave no room for it, "queue" while it waits its turn for GPUs, or None. A run's sampler shows None while it waits for its trainer and "queue" if it then waits for GPUs. |
-
-## SamplerState
-
-Where a sampler is. `failed` and `stopped` are
-final: a failed sampler is never relaunched; create another.
-
-| Member | Value |
-|---|---|
-| `STARTING` | `'starting'` |
-| `READY` | `'ready'` |
-| `FAILED` | `'failed'` |
-| `STOPPING` | `'stopping'` |
-| `STOPPED` | `'stopped'` |
+| [`ErrorCode`](api-errors.md#errorcode) | The registered codes, named as on the wire. |
+| [`Category`](api-errors.md#category) | Whose failure it is: the caller's request, or the service. |
+| [`LooperError`](api-errors.md#loopererror) | A failure of a `looper.v1` call. |
+| [`InvalidArgument`](api-errors.md#errors-at-a-glance) | A refused value or request: a datum, an option, or a call the run cannot take. |
+| [`Unauthenticated`](api-errors.md#errors-at-a-glance) | No credential, one that is not an API key, or a key the service does not know, has revoked or let expire. |
+| [`SpendRefused`](api-errors.md#errors-at-a-glance) | Billing refuses resource creation or compute; retry after restoring eligibility. |
+| [`PermissionDenied`](api-errors.md#errors-at-a-glance) | The caller may not make this call, such as a submit to a run another session writes. |
+| [`QuotaExceeded`](api-errors.md#errors-at-a-glance) | A save over the project's stored bytes, or a run or sampler that needs more GPUs than its organization may use. |
+| [`NotFound`](api-errors.md#errors-at-a-glance) | No such session, run, operation, sampler or checkpoint in the caller's organization. |
+| [`IdempotencyConflict`](api-errors.md#errors-at-a-glance) | A key reused, in the same epoch of the run, with another payload. |
+| [`WriterSuperseded`](api-errors.md#errors-at-a-glance) | Another session took the run over. |
+| [`SessionExpired`](api-errors.md#errors-at-a-glance) | The submitting session missed its heartbeats. |
+| [`DependencyFailed`](api-errors.md#errors-at-a-glance) | An operation named in `after` failed or was cancelled, so this one failed at its turn, without running. |
+| [`RunRolledBack`](api-errors.md#runrolledback) | The run was restored to an earlier step. |
+| [`GradientsPending`](api-errors.md#errors-at-a-glance) | A save, export or publish after a forward_backward that no optim_step follows yet: each sits at a step boundary. |
+| [`VersionSuperseded`](api-errors.md#errors-at-a-glance) | A pinned version of a run's weights is no longer served. |
+| [`RunSuspended`](api-errors.md#errors-at-a-glance) | The run is suspended, so it takes no work until it resumes. |
+| [`Cancelled`](api-errors.md#errors-at-a-glance) | The operation's run was deleted before it ran. |
+| [`RunStateLost`](api-errors.md#errors-at-a-glance) | The run's state is gone: no restore point loads. |
+| [`PayloadTooLarge`](api-errors.md#errors-at-a-glance) | Over a bound of the service; a retry cannot fix it. |
+| [`IncompleteAccumulation`](api-errors.md#errors-at-a-glance) | An optim_step over gradients that include a failed forward_backward. |
+| [`EmptyStep`](api-errors.md#errors-at-a-glance) | An optim_step with no target of nonzero weight accumulated. |
+| [`CapacityExhausted`](api-errors.md#errors-at-a-glance) | An admission limit of the service: no capacity now. |
+| [`RunNotReady`](api-errors.md#errors-at-a-glance) | A call the run cannot take while it is queued, starting, resuming or recovering. |
+| [`Unavailable`](api-errors.md#errors-at-a-glance) | The service cannot answer now, as during a restart or a failover. |
+| [`Internal`](api-errors.md#errors-at-a-glance) | Our fault. |
+| [`CheckpointNotReady`](api-errors.md#errors-at-a-glance) | A sampler's checkpoint name binds no ready checkpoint yet, only one still uploading or being exported, or a checkpoint to delete is still being exported. |
+| [`QueueTimeout`](api-errors.md#errors-at-a-glance) | A sampling request waited in its sampler's queue past the service's queue deadline and was never sent to the engine. |
+| [`SamplerFailed`](api-errors.md#errors-at-a-glance) | The sampler ended for good: it failed or stopped answering, the service restarted, or its run lost its trainer. |
+| [`ResultExpired`](api-errors.md#errors-at-a-glance) | The computation succeeded, but its original raw result was reclaimed. |
+| [`CheckpointNameTaken`](api-errors.md#errors-at-a-glance) | An export's name, `<source>-hf`, is held by a live checkpoint that is not an export of its source, or reserved by another source's export in flight. |
+| [`DownloadError`](api-errors.md#errors-at-a-glance) | A download that cannot go on without the user: the directory holds something else, or a file is wrong again and again. |
+| [`InsufficientSpace`](api-errors.md#errors-at-a-glance) | The disk lacks the room for the bytes still to come. |
+| [`CheckpointFailed`](api-errors.md#checkpointfailed) | A save succeeded, but its checkpoint's upload did not finish, or an export did not, so it is not usable. |
+| [`CreationError`](api-errors.md#creationerror) | A creation's service failure, with its recovery context. |
+| [`CreationTimeout`](api-errors.md#creationtimeout) | Creation stopped waiting; the backend run may still exist. |
+| [`SessionClosed`](api-errors.md#errors-at-a-glance) | A local handle is closed; retrying on that service cannot succeed. |
+| [`SessionCloseTimeout`](api-errors.md#errors-at-a-glance) | Cleanup continues; another close wait on the same service may finish. |
