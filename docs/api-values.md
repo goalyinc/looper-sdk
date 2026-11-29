@@ -304,7 +304,7 @@ StepResult(
 | `denominator` | `float` | required | What the gradients were divided by. |
 | `weighted_targets` | `int` | required | The targets with nonzero weight accumulated. |
 | `weight_sum` | `float` | required | The targets' weights accumulated, summed; with weights of 0 or 1, the same count as `weighted_targets`. |
-| `metrics` | `Mapping[str, float]` | required | The loss's own diagnostics, by name, as the trainer reported them. |
+| `metrics` | `Mapping[str, float]` | required | The trainer's loss diagnostics and the applied RL rewards. `reward_mean` counts each rewarded datum once. `reward_group_std_mean` averages the sample standard deviations of the applied groups, and `reward_group_nonzero_std_fraction` is the share of those groups whose rewards differ. Both group metrics give each group equal weight, including groups with zero spread. A reward key is absent if its inputs are absent or incomplete. |
 | `grad_norm` | `float` | required | The global gradient norm before clipping. |
 | `clipped` | `bool` | required | Whether clipping scaled the gradients. |
 | `lr` | `float` | required | The learning rate the step applied. |
