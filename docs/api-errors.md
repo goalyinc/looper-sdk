@@ -153,3 +153,9 @@ Creation stopped waiting; the backend run may still exist.
 | `key` | Creation key to reuse in the originating session. |
 | `session_id` | The service's permanent session identity. |
 | `run_id` | The accepted run, or sampler for a sampling client, if its receipt was received. |
+
+## Where to go next
+
+- [Timeouts and retries](../../server/docs/session.md#timeouts-and-retries): what the SDK retries for you.
+- [When a step fails](../../server/docs/training.md#when-a-step-fails): what to do when a training step fails.
+- [Errors, timeouts and stopping](../../server/docs/sampling.md#errors-timeouts-and-stopping): the same for sampling.
