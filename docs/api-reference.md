@@ -4,7 +4,7 @@ New to Looper, or haven't set it up yet? Start with [Introduction to Looper](../
 
 Every name a program imports from `looper_sdk`, by the area it works in, each with what it is. Each value is frozen and checks itself when it is made: an invalid one raises `InvalidArgument`, before anything is sent.
 
-Generated from the docstrings of goaly-looper 0.1.0b6. Import every name from `looper_sdk`. The reference has [an overview](api-reference.md) and a page per area: [session](api-session.md), [training](api-training.md), [sampling](api-sampling.md), [checkpoints](api-checkpoints.md) and [errors](api-errors.md).
+Generated from the docstrings of goaly-looper 0.1.0b7. Import every name from `looper_sdk`. The reference has [an overview](api-reference.md) and a page per area: [session](api-session.md), [training](api-training.md), [sampling](api-sampling.md), [checkpoints](api-checkpoints.md) and [errors](api-errors.md).
 
 ## Session
 
