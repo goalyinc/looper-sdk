@@ -40,5 +40,5 @@ Without a valid key, `build()` raises `Unauthenticated`.
 Your organization also needs credit: without it, the service refuses new
 work with `SpendRefused`.
 
-[Session](https://looper.goaly.ai/wiki/session.html#authenticate) has the
-details.
+[Authenticate](https://looper.goaly.ai/wiki/quickstart.html#authenticate)
+has the details.
