@@ -2,7 +2,7 @@
 
 The session a program opens with Looper: where it connects, as whom, and how long it waits. Every run and sampler belongs to a session.
 
-Generated from the docstrings of goaly-looper 0.1.0b7. Import every name from `looper_sdk`. The reference has [an overview](api-reference.md) and a page per area: [session](api-session.md), [training](api-training.md), [sampling](api-sampling.md), [checkpoints](api-checkpoints.md) and [errors](api-errors.md).
+Generated from the docstrings of goaly-looper 0.1.0b8. Import every name from `looper_sdk`. The reference has [an overview](api-reference.md) and a page per area: [session](api-session.md), [training](api-training.md), [sampling](api-sampling.md), [checkpoints](api-checkpoints.md) and [errors](api-errors.md).
 
 ## ServiceClient
 

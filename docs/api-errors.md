@@ -2,7 +2,7 @@
 
 Every failure the SDK raises. An error from the service carries its code, whose fault it is, and whether the same request may succeed later, as data: route on `retryable`, never on the message.
 
-Generated from the docstrings of goaly-looper 0.1.0b7. Import every name from `looper_sdk`. The reference has [an overview](api-reference.md) and a page per area: [session](api-session.md), [training](api-training.md), [sampling](api-sampling.md), [checkpoints](api-checkpoints.md) and [errors](api-errors.md).
+Generated from the docstrings of goaly-looper 0.1.0b8. Import every name from `looper_sdk`. The reference has [an overview](api-reference.md) and a page per area: [session](api-session.md), [training](api-training.md), [sampling](api-sampling.md), [checkpoints](api-checkpoints.md) and [errors](api-errors.md).
 
 ## Errors at a glance
 

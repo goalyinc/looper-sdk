@@ -2,7 +2,7 @@
 
 A training run, the operations it runs, and the values a program trains with: the run's config, its optimizer, the data and loss of each `forward_backward`, and what each step returns.
 
-Generated from the docstrings of goaly-looper 0.1.0b7. Import every name from `looper_sdk`. The reference has [an overview](api-reference.md) and a page per area: [session](api-session.md), [training](api-training.md), [sampling](api-sampling.md), [checkpoints](api-checkpoints.md) and [errors](api-errors.md).
+Generated from the docstrings of goaly-looper 0.1.0b8. Import every name from `looper_sdk`. The reference has [an overview](api-reference.md) and a page per area: [session](api-session.md), [training](api-training.md), [sampling](api-sampling.md), [checkpoints](api-checkpoints.md) and [errors](api-errors.md).
 
 ## TrainingClient
 
