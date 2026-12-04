@@ -139,6 +139,7 @@ VALUES = [
             reward=-0.5,
             group_id="prompt-7",
             group_size=8,
+            temperature=0.9,
         ),
         wire.datum_to_proto,
         wire.datum_from_proto,

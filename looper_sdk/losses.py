@@ -107,7 +107,8 @@ def check_batch(data: Sequence[Datum], loss: Loss) -> None:
     reads; a reward and a group on a datum of a loss that compares none, or
     none on one of a loss that does; a group whose members declare different
     sizes, that is not whole within the call, or that is smaller than the
-    loss compares; or a ``datum_id`` given twice."""
+    loss compares; a ``datum_id`` given twice; or datums sampled at different
+    temperatures, since the trainer scores one call at one temperature."""
     if not isinstance(loss, CrossEntropy | Grpo):
         raise InvalidArgument(f"Not a loss: {loss!r}")
     if not data:
@@ -137,6 +138,11 @@ def check_batch(data: Sequence[Datum], loss: Loss) -> None:
                     f"but an earlier member of it declares {size}"
                 )
             counts[datum.group_id] = counts.get(datum.group_id, 0) + 1
+        if datum.temperature != data[0].temperature:
+            raise InvalidArgument(
+                f"data[{i}] was sampled at temperature {datum.temperature}, but data[0] at "
+                f"{data[0].temperature}: send datums of different temperatures in separate calls"
+            )
         if datum.datum_id is not None:
             if datum.datum_id in seen:
                 raise InvalidArgument(f"data[{i}] repeats datum_id {datum.datum_id!r}")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import re
 
@@ -101,6 +102,11 @@ def test_a_batch_carries_exactly_what_its_loss_reads(loss, data) -> None:
         ([sample("a", 2)] * 3, Grpo(), "Groups ['a'] have [3] datums"),
         ([sample("a", 1)], Grpo(), "Groups ['a'] have [1] datums, but Grpo compares 2 or more"),
         ([datum(datum_id="a"), datum(datum_id="a")], CrossEntropy(), "repeats datum_id 'a'"),
+        (
+            [datum(), dataclasses.replace(datum(), temperature=0.9)],
+            CrossEntropy(),
+            "data[1] was sampled at temperature 0.9, but data[0] at 1.0",
+        ),
         (["datum"], CrossEntropy(), "data[0] is not a Datum"),
         ([datum()], "cross_entropy", "Not a loss"),
     ],

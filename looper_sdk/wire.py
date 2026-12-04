@@ -218,7 +218,7 @@ def optimizer_from_proto(message: values_pb2.Optimizer) -> Optimizer:
 
 
 def datum_to_proto(datum: Datum) -> values_pb2.Datum:
-    # None leaves an optional field unset.
+    # None leaves an optional field unset; so does temperature 1, the default.
     message = values_pb2.Datum(
         tokens=datum.tokens,
         weights=datum.weights,
@@ -226,6 +226,7 @@ def datum_to_proto(datum: Datum) -> values_pb2.Datum:
         reward=datum.reward,
         group_id=datum.group_id,
         group_size=datum.group_size,
+        temperature=None if datum.temperature == 1 else datum.temperature,
     )
     for name, values in datum.columns.items():
         message.columns[name].values.extend(values)
@@ -244,6 +245,7 @@ def datum_from_proto(message: values_pb2.Datum) -> Datum:
         reward=given("reward"),
         group_id=given("group_id"),
         group_size=given("group_size"),
+        temperature=message.temperature if message.HasField("temperature") else 1.0,
     )
 
 

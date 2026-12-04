@@ -229,6 +229,10 @@ class Datum:
         group_id: The group of samples the datum is compared within.
         group_size: How many datums the group has, 1 or more. A group is
             sent whole within one call.
+        temperature: The finite, strictly positive temperature used to sample
+            ``tokens``. Omitting it uses 1.0. The trainer scores
+            log_softmax(logits / temperature), and all datums in a single
+            forward_backward call must use the same temperature.
     """
 
     tokens: Sequence[int]
@@ -238,6 +242,7 @@ class Datum:
     reward: float | None = None
     group_id: str | None = None
     group_size: int | None = None
+    temperature: float = 1.0
 
     def __post_init__(self) -> None:
         tokens = _token_ids("Datum.tokens", self.tokens)
@@ -296,6 +301,10 @@ class Datum:
             object.__setattr__(
                 self, "group_size", _count("Datum.group_size", self.group_size, minimum=1)
             )
+        temperature = _finite("Datum.temperature", self.temperature)
+        if temperature <= 0:
+            raise InvalidArgument(f"Datum.temperature must be above 0, not {temperature!r}")
+        object.__setattr__(self, "temperature", temperature)
         object.__setattr__(self, "tokens", tokens)
         object.__setattr__(self, "weights", weights)
         object.__setattr__(self, "columns", types.MappingProxyType(columns))

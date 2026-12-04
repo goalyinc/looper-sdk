@@ -399,6 +399,7 @@ Datum(
     reward: float | None = None,
     group_id: str | None = None,
     group_size: int | None = None,
+    temperature: float = 1.0,
 )
 ```
 
@@ -411,6 +412,7 @@ Datum(
 | `reward` | `float \| None` | `None` | The datum's score: finite, float64 on the wire. `reward`, `group_id` and `group_size` come together or not at all, on exactly the datums of a loss that compares groups, which forms their advantages from the group's rewards. |
 | `group_id` | `str \| None` | `None` | The group of samples the datum is compared within. |
 | `group_size` | `int \| None` | `None` | How many datums the group has, 1 or more. A group is sent whole within one call. |
+| `temperature` | `float` | `1.0` | The finite, strictly positive temperature used to sample `tokens`. Omitting it uses 1.0. The trainer scores log_softmax(logits / temperature), and all datums in a single forward_backward call must use the same temperature. |
 
 ## CrossEntropy
 

@@ -134,4 +134,7 @@ message Datum {
   optional double reward = 7;
   optional string group_id = 8;
   optional uint32 group_size = 9;
+  // The temperature `tokens` were sampled at; the trainer scores
+  // log_softmax(logits / temperature). Unset means 1.
+  optional double temperature = 10;
 }

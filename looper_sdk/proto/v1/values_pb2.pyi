@@ -121,7 +121,7 @@ class Column(_message.Message):
     def __init__(self, values: _Optional[_Iterable[float]] = ...) -> None: ...
 
 class Datum(_message.Message):
-    __slots__ = ("tokens", "weights", "columns", "datum_id", "reward", "group_id", "group_size")
+    __slots__ = ("tokens", "weights", "columns", "datum_id", "reward", "group_id", "group_size", "temperature")
     class ColumnsEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -136,6 +136,7 @@ class Datum(_message.Message):
     REWARD_FIELD_NUMBER: _ClassVar[int]
     GROUP_ID_FIELD_NUMBER: _ClassVar[int]
     GROUP_SIZE_FIELD_NUMBER: _ClassVar[int]
+    TEMPERATURE_FIELD_NUMBER: _ClassVar[int]
     tokens: _containers.RepeatedScalarFieldContainer[int]
     weights: _containers.RepeatedScalarFieldContainer[float]
     columns: _containers.MessageMap[str, Column]
@@ -143,4 +144,5 @@ class Datum(_message.Message):
     reward: float
     group_id: str
     group_size: int
-    def __init__(self, tokens: _Optional[_Iterable[int]] = ..., weights: _Optional[_Iterable[float]] = ..., columns: _Optional[_Mapping[str, Column]] = ..., datum_id: _Optional[str] = ..., reward: _Optional[float] = ..., group_id: _Optional[str] = ..., group_size: _Optional[int] = ...) -> None: ...
+    temperature: float
+    def __init__(self, tokens: _Optional[_Iterable[int]] = ..., weights: _Optional[_Iterable[float]] = ..., columns: _Optional[_Mapping[str, Column]] = ..., datum_id: _Optional[str] = ..., reward: _Optional[float] = ..., group_id: _Optional[str] = ..., group_size: _Optional[int] = ..., temperature: _Optional[float] = ...) -> None: ...

@@ -155,6 +155,10 @@ def test_a_column_need_not_be_finite_where_its_weight_is_zero() -> None:
         ({"reward": 1, "group_id": 7, "group_size": 2}, "Datum.group_id must name a group"),
         ({"reward": 1, "group_id": "a", "group_size": 0}, "Datum.group_size must be at least 1"),
         ({"reward": 1, "group_id": "a", "group_size": 2.0}, "Datum.group_size must be an integer"),
+        ({"temperature": 0}, "Datum.temperature must be above 0"),
+        ({"temperature": -1.0}, "Datum.temperature must be above 0"),
+        ({"temperature": math.inf}, "Datum.temperature must be finite"),
+        ({"temperature": "1"}, "Datum.temperature must be a number"),
     ],
 )
 def test_a_datum_refuses(fields, says) -> None:
